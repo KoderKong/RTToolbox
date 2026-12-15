@@ -6,8 +6,8 @@ mex -R2018a spmex1.c
 clear
 format compact
 a = arm2seg(1/3,4/3);
-[Qv,Qu,r,Id] = qr(a,2);
-% [Qv,Qu,r,Id] = qr(a,2,'MaxIterations',Inf);
+[Qu,Qv,r,Id] = qr(a,2);
+% [Qu,Qv,r,Id] = qr(a,2,'MaxIterations',Inf);
 %%
 I = speye(size(Qu,2));
 assert(isequal(Id(:,:,end),I))
@@ -35,7 +35,7 @@ assert(nnz(r) == 19)
 x1Qr = roots(r(end,1,index(r)));
 assert(iseq(x1Qr,x1GB,15))
 %%
-[Qv,Qu,~,Id] = qr(a,2,'MaxIterations',0);
+[Qu,Qv,~,Id] = qr(a,2,'MaxIterations',0);
 Qu0 = Qu(:,:,end);
 [vs,~,k] = vsigma(Qv,Qu');
 assert(iseq(Qu0'*Qu0,I,15))

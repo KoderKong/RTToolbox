@@ -543,31 +543,6 @@ classdef (InferiorClasses = {?index,?sparse1}) tensor
         function ind = subsindex(obj)
             ind = subsindex(obj.entries);
         end
-        function varargout = qr(a,DeltaD,varargin)
-            isf = cellfun(@(arg) isa(arg,'function_handle'),varargin);
-            if sum(isf) > 1
-                error('Supply no more than one function handle.')
-            end
-            [a,xa] = cmpa(a);
-            [Astar,szQ,xQu,xr] = makecoeff(a*xa',DeltaD);
-            Z = makebasis(Astar,szQ,xQu,varargin{isf});
-            y = makeinity(Z,szQ);
-            [Qu,Qv,Id,vs,xQv,xId] = optimize(Z,y,xQu,varargin{~isf});
-            r = Qu'*a*cmpvs(xQu,xa,xr);
-            switch nargout
-                case {0,1}
-                    varargout = {r*xr'};
-                case 2
-                    varargout = {Qu*xQu,r*xr'};
-                case 3
-                    varargout = {Qv*xQv',Qu*xQu,r*xr'};
-                case 4
-                    varargout = {Qv*xQv',Qu*xQu,r*xr',Id*xId'};
-                case 5
-                    varargout = {Qv*xQv',Qu*xQu,r*xr',Id*xId', ...
-                        vs*xQv*xQu*xId'};
-            end
-        end
         function [Qu,Qv,R] = qq(Qu,Qv)
             Qu0 = Qu.entries(:,:,end);
             J = sparse(Qu0'*Qu0);
@@ -579,6 +554,10 @@ classdef (InferiorClasses = {?index,?sparse1}) tensor
             if nargout > 2
                 R = inv(L)';
             end
+        end
+        function varargout = qr(a,DeltaD,varargin)
+            varargout = cell(1,nargout);
+            [varargout{:}] = qrnully(a,DeltaD,varargin{:});
         end
         function rs = simplify(r,option)
             szr = size(r,1:degree(r)+2);
@@ -657,113 +636,6 @@ classdef (InferiorClasses = {?index,?sparse1}) tensor
             end
         end
     end
-    methods (Access = protected) % R2026
-        function [Astar,szQ,xQu,xr] = makecoeff(a,DeltaD)
-            [M,one,N,~] = size(a);
-            assert(one == 1)
-            h = index(DeltaD);
-            i = index(a);
-            hi = [h i];
-            k = index(numel(hi));
-            [n,o,h1,k1] = index(4);
-            NN = repmat(N,1,numel(h));
-            xQu = tensor.ex(NN,~h,h1);
-            NNN = repmat(N,1,numel(hi));
-            xr = tensor.ex(NNN,~k,k1);
-            type = class(entry(a));
-            A = kdelta(M,~n,o,type)*(a*(xQu'*(vsigma(NNN,~hi,k,type)*xr))) ...
-                -a*(xQu'*(vsigma([M NNN],~[n hi],[o k],type)*xr));
-            assert(isequal(index(A),[~n o ~h1 k1]))
-            A = permute(A,[~n ~h1 o k1]);
-            szQ = size(A,[1 3:4]);
-            Astar = reshape(entry(A),prod(szQ),[])';
-        end
-        function Z = makebasis(Astar,szQ,xQu,fun)
-            if nargin < 4
-                [Z,q] = null(Astar);
-                Z(q,:) = Z;
-            else
-                Z = fun(sparse(Astar));
-            end
-            L = size(Z,2); % rank
-            Z = reshape(sparse1(Z),[szQ L]);
-            kk = index(xQu);
-            k = kk(end);
-            u = index;
-            Z = tensor(Z,~k,~u);
-        end
-        function y = makeinity(Z,szQ)
-            M = szQ(1);
-            N = prod(szQ);
-            Z = reshape(entry(Z),N,[]);
-            Qend = reshape(speye(M,M),[],1);
-            ell = (N-M*M+1:N)';
-            y = sparse(Z(ell,:)\Qend);
-        end
-        function [Qu,Qv,Id,vs,xQv,xId] = optimize(Z,y,xQu,varargin)
-            [~,j] = deal(~index(Z));
-            numy = numel(y);
-            Qu = Z*tensor(reshape(sparse1(y),1,1,numy),j);
-            [Qv,Id,vs,xQv,xId] = unitaryinv(Qu,xQu);
-            options = optimoptions('fminunc', ...
-                'Algorithm','quasi-newton', ...
-                'SpecifyObjectiveGradient',true);
-            options = optimoptions(options,varargin{:});
-            if options.MaxIterations > 0
-                assert(isreal(Z) && isreal(y))
-                Z0 = Z.entries(:,:,end,:);
-                M = size(Z,1);
-                Z0 = tensor(reshape(Z0,M,M,numel(y)),~j);
-                yQ = sparse([y; Qv.entries(:)]);
-                yQ = fminunc(@(yQ) qrssefg(Z,Z0,yQ,Id,vs),yQ,options);
-                y = yQ(1:numy);
-                Qv.entries(:) = yQ(numy+1:end);
-                Qu = Z*tensor(reshape(sparse1(y),1,1,numy),j);
-            end
-        end
-        function [a,xa] = cmpa(a)
-            a = simplify(a,'argdeg');
-            dims = size(a,3:degree(a)+2);
-            xa = tensor.ex(dims,~index(a),index);
-            a = a*xa;
-        end
-        function [vs,xr] = cmpvs(xQu,xa,xr)
-            szi = size(xQu,3:ndims(xQu)-1);
-            i = ~index(xQu);
-            i(end) = [];
-            szj = size(xa,3:ndims(xa)-1);
-            j = ~index(xa);
-            j(end) = [];
-            szk = [szi szj];
-            if nargin < 3
-                k = index(degree(xQu)+degree(xa)-2);
-                xr = tensor.ex(szk,~k,index);
-            else
-                k = ~index(xr);
-                k(end) = [];
-            end
-            vs = vsigma(szk,~[i j],k);
-            vs = xQu'*(xa'*(vs*xr));
-        end
-        function [Qv,Id,vs,xQv,xId] = unitaryinv(Qu,xQu)
-            M = size(Qu,1);
-            N = size(xQu,3);
-            DeltaD = degree(xQu)-1;
-            szh = repmat(N,1,DeltaD);
-            h = index(DeltaD);
-            xQv = tensor.ex(szh,~h,index);
-            [vs,xId] = cmpvs(xQv,xQu);
-            assert(isequal(degree(vs),3))
-            [~,~,k] = index(vs);
-            szk = size(xId,k);
-            eId = sparse1([],[],[M M szk],0);
-            eId(:,:,end) = speye(M,M);
-            Id = tensor(eId,k);
-            warning off
-            Qv = Id/(Qu'*vs);
-            warning on
-        end
-    end
     methods (Access = protected, Static) % R2026
         function [li,k] = filter(dims,li,fwd,bwd)
             subs = cell(1,numel(dims));
@@ -783,27 +655,6 @@ classdef (InferiorClasses = {?index,?sparse1}) tensor
                 subs{j} = subs{j}(k);
             end
             li = sub2ind(dims,subs{:});
-        end
-        function [x,i,j] = ex(dims,i,j)
-            assert(isrow(dims) && all(diff(dims) >= 0))
-            degree = numel(dims);
-            assert(numel(i) == degree && isscalar(j))
-            N = prod(dims);
-            li = (1:N)';
-            if degree > 1
-                subs = cell(1,degree);
-                [subs{:}] = ind2sub(dims,li);
-                subs = num2cell(sort([subs{:}],2),1);
-                lj = sub2ind(dims,subs{:});
-                k = find(li == lj);
-                dim1 = numel(k);
-                x = sparse1(sparse(li(k),1:dim1,1,N,dim1));
-                x = reshape(x,[1 1 dims dim1]);
-            else
-                x = sparse1(sparse(li,li,1,N,N));
-                x = reshape(x,[1 1 dims dims]);
-            end
-            x = tensor(x,i,j);
         end
     end
 end

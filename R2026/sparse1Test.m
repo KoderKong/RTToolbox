@@ -117,7 +117,7 @@ assert(isequal(entry(d),ed))
 rng default
 sparsor = @(arg) tensor(sparse1(arg));
 dims = [9 1 8:-1:4];
-[x,k] = sparsor(randn(dims,'like',1j));
+[x,k] = sparsor(randn(dims));
 y = x(~k)'*x(~k);
 assert(isequal(degree(y),0))
 ex = entry(x);

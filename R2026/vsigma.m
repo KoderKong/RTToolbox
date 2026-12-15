@@ -51,7 +51,6 @@ if isrow(dims) && all(dims >= 0) && isequal(fix(dims),dims)
         subs = num2cell(sort([subs{:}],2),1);
         lj = sub2ind(dims,subs{:});
     elseif degree > 1
-        warning('Size argument is a row vector that decreases.')
         subs = cell(1,degree);
         [subs{:}] = ind2sub(dims,li);
         subs = sort([subs{:}],2);

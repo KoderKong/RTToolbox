@@ -128,7 +128,6 @@ static void mxBSXTimes(mxArray* spC, const mxArray* spA, const mxArray* spB,
 	mwIndex* jcC = mxGetJc(spC);
 	mwIndex* jcA = mxGetJc(spA);
 	mwIndex* jcB = mxGetJc(spB);
-
 	mwIndex* irA = mxGetIr(spA);
 	mwIndex* irB = mxGetIr(spB);
 
@@ -183,7 +182,6 @@ static void mxBSXPlus(mxArray* spC, const mxArray* spA, const mxArray* spB,
 	mwIndex* jcC = mxGetJc(spC);
 	mwIndex* jcA = mxGetJc(spA);
 	mwIndex* jcB = mxGetJc(spB);
-
 	mwIndex* irA = mxGetIr(spA);
 	mwIndex* irB = mxGetIr(spB);
 
@@ -222,7 +220,7 @@ static void mxBSXPlus(mxArray* spC, const mxArray* spA, const mxArray* spB,
 							kA++;
 						}
 						else {
-							nzC[kC++] = +nzB[kB];
+							nzC[kC++] = nzB[kB];
 						}
 						break;
 					case '-':
@@ -306,7 +304,6 @@ static void mxUseDeltaA(mxArray* spU, const mxArray* spA, const mxArray* spDA,
 	mwIndex row, mwIndex col) {
 	mwIndex mrow = mxGetM(spA);
 	mwIndex ncol = mxGetN(spA);
-
 	mxAssert(mrow == mxGetM(spDA) && ncol == mxGetN(spDA), "");
 	mxAssert(mrow == mxGetM(spU) && ncol == mxGetN(spU), "");
 	mxAssert(row < mrow && col < ncol, "");
@@ -403,7 +400,6 @@ static void mxSetDeltaA(mxArray* spDA, const mxArray* spA,
 	mwIndex row, mwIndex col) {
 	mwIndex mrow = mxGetM(spA);
 	mwIndex ncol = mxGetN(spA);
-
 	mxAssert(mrow == mxGetM(spDA) && ncol == mxGetN(spDA), "");
 	mxAssert(row < mrow && col < ncol, "");
 
@@ -492,9 +488,9 @@ static void mxSetLCol(mxArray* spL, const mxArray* spDA, mwIndex pos) {
 	mwIndex* jcL = mxGetJc(spL);
 	mwIndex kL = jcL[pos];
 	mxAssert(kL == jcL[mrow], "");
-	mwIndex* jcDU = mxGetJc(spDA);
-	mxAssert(jcDU[pos] == 0, "");
-	mwSize nnz = jcDU[pos + 1];
+	mwIndex* jcDA = mxGetJc(spDA);
+	mxAssert(jcDA[pos] == 0, "");
+	mwSize nnz = jcDA[pos + 1];
 	jcL[pos + 1] = kL + 1 + nnz;
 
 	for (mwIndex col = pos + 1; col < mrow; col++) {
@@ -708,9 +704,9 @@ static void mxCreateRRLU(int nlhs, mxArray* plhs[], const mxArray* prhs[]) {
 	mxAssert(spDA != NULL, "");
 	memset(mxGetJc(spDA), 0, (ncol + 1) * sizeof(mwIndex));
 
-	plhs[0] = mxCreateSparse(mrow, mrow, 1, mxREAL);
-	mxAssert(plhs[0] != NULL, "");
-	memset(mxGetJc(plhs[0]), 0, (mrow + 1) * sizeof(mwIndex));
+	mxArray* spL = mxCreateSparse(mrow, mrow, 1, mxREAL);
+	mxAssert(spL != NULL, "");
+	memset(mxGetJc(spL), 0, (mrow + 1) * sizeof(mwIndex));
 	mwIndex k;
 
 	if (nlhs > 2) {
@@ -726,11 +722,11 @@ static void mxCreateRRLU(int nlhs, mxArray* plhs[], const mxArray* prhs[]) {
 
 		if (isU1) {
 			if (mxGetPivot(spU1, k, k, &i, &j)) {
-				mxMoveRow(plhs[0], i, k);
+				mxMoveRow(spL, i, k);
 				mxMoveRow(spU1, i, k);
 				mxMoveCol(spU1, j, k);
 				mxSetDeltaA(spDA, spU1, k, k);
-				mxSetLCol(plhs[0], spDA, k);
+				mxSetLCol(spL, spDA, k);
 				mxUseDeltaA(spU2, spU1, spDA, k, k);
 				isU1 = false;
 			}
@@ -740,11 +736,11 @@ static void mxCreateRRLU(int nlhs, mxArray* plhs[], const mxArray* prhs[]) {
 		}
 		else {
 			if (mxGetPivot(spU2, k, k, &i, &j)) {
-				mxMoveRow(plhs[0], i, k);
+				mxMoveRow(spL, i, k);
 				mxMoveRow(spU2, i, k);
 				mxMoveCol(spU2, j, k);
 				mxSetDeltaA(spDA, spU2, k, k);
-				mxSetLCol(plhs[0], spDA, k);
+				mxSetLCol(spL, spDA, k);
 				mxUseDeltaA(spU1, spU2, spDA, k, k);
 				isU1 = true;
 			}
@@ -762,7 +758,8 @@ static void mxCreateRRLU(int nlhs, mxArray* plhs[], const mxArray* prhs[]) {
 		}
 	}
 
-	mxFinishL(plhs[0], k);
+	mxFinishL(spL, k);
+	plhs[0] = spL;
 
 	if (nlhs > 1) {
 		if (isU1) {
